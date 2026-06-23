@@ -4,16 +4,22 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
     "test": "npx tsx test.ts",
     "audit": "npx tsx audit-file.ts src/demo.ts reqs/demo-reqs.md",
+    "test:integration": "npx tsx integration-test.ts",
     "prepare": "husky"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "devDependencies": {
     "@types/node": "^26.0.0",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
     "husky": "^9.1.7",
     "lint-staged": "^17.0.8",
     "tsx": "^4.22.4",
@@ -25,8 +31,12 @@
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.85",
     "@ai-sdk/openai": "^3.0.74",
+    "@supabase/supabase-js": "^2.108.2",
     "ai": "^6.0.208",
     "dotenv": "^17.4.2",
+    "next": "^16.2.9",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
     "zod": "^4.4.3"
   }
 }

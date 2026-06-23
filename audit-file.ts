@@ -1,11 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { runCodePatchingPipeline } from './engine';
-
-function extractCode(raw: string): string {
-  const match = raw.match(/```(?:\w+)?\n([\s\S]*?)```/);
-  return match ? match[1].trim() : raw.trim();
-}
+import { extractCode } from './utils';
 
 async function main() {
   const [, , sourceArg, reqsArg] = process.argv;

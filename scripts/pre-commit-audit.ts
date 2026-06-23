@@ -1,13 +1,9 @@
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import { runCodePatchingPipeline } from '../engine';
+import { extractCode } from '../utils';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-
-function extractCode(raw: string): string {
-  const match = raw.match(/```(?:\w+)?\n([\s\S]*?)```/);
-  return match ? match[1].trim() : raw.trim();
-}
 
 async function findReqsFile(absSourcePath: string): Promise<string | null> {
   const basename = path.basename(absSourcePath, path.extname(absSourcePath));

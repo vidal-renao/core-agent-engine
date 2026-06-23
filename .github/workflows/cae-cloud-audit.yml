@@ -1,0 +1,139 @@
+name: CAE Cloud Audit
+
+# ── Triggers ──────────────────────────────────────────────────────────────────
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# ── Jobs ──────────────────────────────────────────────────────────────────────
+jobs:
+  audit:
+    name: AI Code Quality Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      # ── 1. Checkout ──────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # ── 2. Detect changed TypeScript files ───────────────────────────────────
+      - name: Identify changed TypeScript files
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE_SHA="HEAD~1"
+          fi
+
+          FILES=$(git diff --name-only "$BASE_SHA" HEAD -- '*.ts' | grep -v '\.d\.ts' || true)
+
+          echo "Detected changed files:"
+          echo "$FILES"
+
+          {
+            echo "files<<EOF"
+            echo "$FILES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # ── 3. Audit each file via CAE API ───────────────────────────────────────
+      - name: Run CAE audit
+        if: steps.changed.outputs.files != ''
+        env:
+          CAE_API_KEY: ${{ secrets.CAE_API_KEY }}
+          CAE_ENDPOINT: ${{ vars.CAE_ENDPOINT }}
+        run: |
+          FAILED=0
+          REQS_DIR="reqs"
+
+          while IFS= read -r FILE; do
+            [ -z "$FILE" ] && continue
+
+            BASENAME=$(basename "$FILE" .ts)
+            REQS_FILE=""
+
+            # Mirror same discovery logic as scripts/pre-commit-audit.ts
+            for PATTERN in \
+              "${REQS_DIR}/${BASENAME}-reqs.md" \
+              "${REQS_DIR}/${BASENAME}.md" \
+              "${REQS_DIR}/${BASENAME}-requirements.md" \
+              "${REQS_DIR}/${BASENAME}-req.md"; do
+              if [ -f "$PATTERN" ]; then
+                REQS_FILE="$PATTERN"
+                break
+              fi
+            done
+
+            if [ -z "$REQS_FILE" ]; then
+              echo "⚠️  No requirements file for $FILE — skipping"
+              continue
+            fi
+
+            echo ""
+            echo "🔍 Auditing: $FILE"
+            echo "   Reqs:     $REQS_FILE"
+
+            # --rawfile reads file as raw string — handles special chars safely
+            PAYLOAD=$(jq -n \
+              --rawfile code "$FILE" \
+              --rawfile requirements "$REQS_FILE" \
+              --arg sha   "$GITHUB_SHA" \
+              --arg branch "${GITHUB_REF_NAME:-unknown}" \
+              '{
+                code: $code,
+                requirements: $requirements,
+                commit_sha: $sha,
+                branch_name: $branch
+              }')
+
+            HTTP_STATUS=$(curl -s \
+              -o /tmp/cae_response.json \
+              -w "%{http_code}" \
+              -X POST "${CAE_ENDPOINT}/api/v1/audit" \
+              -H "Content-Type: application/json" \
+              -H "x-api-key: ${CAE_API_KEY}" \
+              --max-time 300 \
+              --data "$PAYLOAD")
+
+            if [ "$HTTP_STATUS" -ne 200 ]; then
+              echo "❌ API error (HTTP $HTTP_STATUS) for $FILE:"
+              cat /tmp/cae_response.json
+              FAILED=1
+              continue
+            fi
+
+            APPROVED=$(jq -r '.approved'   /tmp/cae_response.json)
+            ITERATIONS=$(jq -r '.iterations' /tmp/cae_response.json)
+            SESSION=$(jq -r '.session_id'  /tmp/cae_response.json)
+
+            if [ "$APPROVED" = "true" ]; then
+              echo "✅ APPROVED in $ITERATIONS iteration(s) — $FILE"
+              echo "   Session: $SESSION"
+            else
+              echo "❌ REJECTED after $ITERATIONS iteration(s) — $FILE"
+              echo "   Session: $SESSION"
+              echo ""
+              echo "── Auditor errors ──────────────────────────────────"
+              jq -r '
+                .logs[]
+                | select(.verdict == "REJECTED")
+                | "Iteration \(.iteration):\n" + (.errors | map("  · " + .) | join("\n"))
+              ' /tmp/cae_response.json
+              echo "────────────────────────────────────────────────────"
+              FAILED=1
+            fi
+
+          done <<< "${{ steps.changed.outputs.files }}"
+
+          exit $FAILED
+
+      # ── 4. No files to audit ─────────────────────────────────────────────────
+      - name: No TypeScript files changed
+        if: steps.changed.outputs.files == ''
+        run: echo "ℹ️  No TypeScript files changed — audit skipped."

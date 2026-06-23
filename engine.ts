@@ -2,6 +2,7 @@ import { generateText, generateObject } from 'ai';
 import { anthropic } from '@ai-sdk/anthropic';
 import { z } from 'zod';
 import * as dotenv from 'dotenv';
+import { extractCode } from './utils';
 
 dotenv.config();
 
@@ -12,6 +13,7 @@ export interface IterationLog {
   verdict: 'APPROVED' | 'REJECTED';
   review: string;
   errors: string[];
+  code: string;
 }
 
 export interface PipelineResult {
@@ -87,6 +89,7 @@ export async function runCodePatchingPipeline(
       verdict: auditResult.status,
       review: auditResult.criticalReview,
       errors: auditResult.errors,
+      code: extractCode(currentCode),
     };
     iterationLogs.push(log);
 
