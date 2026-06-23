@@ -1,0 +1,32 @@
+{
+  "name": "core-agent-engine",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "npx tsx test.ts",
+    "audit": "npx tsx audit-file.ts src/demo.ts reqs/demo-reqs.md",
+    "prepare": "husky"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.0.8",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  },
+  "lint-staged": {
+    "src/**/*.ts": "npx tsx scripts/pre-commit-audit.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.85",
+    "@ai-sdk/openai": "^3.0.74",
+    "ai": "^6.0.208",
+    "dotenv": "^17.4.2",
+    "zod": "^4.4.3"
+  }
+}
